@@ -5,21 +5,11 @@ import {
   CheckIcon,
   LoaderCircleIcon,
   MicIcon,
-  RadioIcon,
   SendIcon,
   ShieldCheckIcon,
   SparklesIcon,
   XIcon,
 } from "lucide-react"
-import {
-  ConnectButton,
-  ControlBar,
-  PipecatAppBase,
-  TranscriptOverlay,
-  UserAudioControl,
-  VoiceVisualizer,
-  type PipecatBaseChildProps,
-} from "@pipecat-ai/voice-ui-kit"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +23,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { formatMoney } from "@/lib/sandbox-bank/format"
 import type { BankAgentResult, BankState, PendingConfirmation } from "@/lib/sandbox-bank/types"
+import { speakTurkish } from "@/lib/voice/browser-speech"
 
 type SpeechRecognitionLike = {
   lang: string
@@ -63,73 +54,6 @@ const EXAMPLE_COMMANDS = [
 
 function dispatchStateChanged() {
   window.dispatchEvent(new CustomEvent("voice-bank-state-changed"))
-}
-
-function speak(text: string) {
-  if (!("speechSynthesis" in window)) return
-  window.speechSynthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = "tr-TR"
-  utterance.rate = 0.98
-  window.speechSynthesis.speak(utterance)
-}
-
-function RealtimePanel() {
-  return (
-    <div className="rounded-lg border bg-muted/30 p-3">
-      <PipecatAppBase
-        noThemeProvider
-        transportType="smallwebrtc"
-        startBotParams={{
-          endpoint: "/api/voice/start",
-          requestData: {
-            transport: "webrtc",
-            locale: "tr-TR",
-          },
-        }}
-        transportOptions={{ waitForICEGathering: true }}
-      >
-        {({ client, handleConnect, handleDisconnect, error }: PipecatBaseChildProps) => (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <RadioIcon className="size-4 text-muted-foreground" />
-                <span className="truncate text-sm font-medium">Pipecat realtime</span>
-              </div>
-              <Badge variant={error ? "destructive" : client ? "outline" : "secondary"}>
-                {error ? "Kapalı" : client ? "Hazır" : "Yükleniyor"}
-              </Badge>
-            </div>
-            {client ? (
-              <>
-                <div className="relative flex min-h-24 items-center justify-center overflow-hidden rounded-lg border bg-background">
-                  <VoiceVisualizer
-                    participantType="bot"
-                    barColor="currentColor"
-                    barCount={7}
-                    barGap={6}
-                    barWidth={10}
-                    barMaxHeight={70}
-                    className="text-primary"
-                  />
-                  <TranscriptOverlay participant="remote" className="absolute inset-x-3 bottom-3" />
-                </div>
-                <ControlBar>
-                  <UserAudioControl />
-                  <ConnectButton onConnect={handleConnect} onDisconnect={handleDisconnect} />
-                </ControlBar>
-              </>
-            ) : (
-              <div className="flex min-h-24 items-center justify-center rounded-lg border bg-background text-sm text-muted-foreground">
-                Realtime istemci hazirlaniyor
-              </div>
-            )}
-            {error ? <p className="text-xs text-muted-foreground">{error}</p> : null}
-          </div>
-        )}
-      </PipecatAppBase>
-    </div>
-  )
 }
 
 function ConfirmationBox({
@@ -176,7 +100,7 @@ function ConfirmationBox({
 
 export function VoiceBankAssistant() {
   const [open, setOpen] = useState(false)
-  const [input, setInput] = useState("Oğluma 100 dolar yolla")
+  const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
   const [state, setState] = useState<BankState | null>(null)
@@ -209,7 +133,7 @@ export function VoiceBankAssistant() {
     setState(result.state)
     setMessages((current) => [...current, ...result.transcript].slice(-8))
     dispatchStateChanged()
-    speak(result.message)
+    void speakTurkish(result.message)
   }
 
   const sendCommand = async (text = input) => {
@@ -258,7 +182,6 @@ export function VoiceBankAssistant() {
     recognition.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript ?? ""
       setInput(transcript)
-      if (transcript) sendCommand(transcript)
     }
     recognition.onend = () => setListening(false)
     recognition.onerror = () => setListening(false)
@@ -298,8 +221,6 @@ export function VoiceBankAssistant() {
           </SheetHeader>
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-            <RealtimePanel />
-
             <ConfirmationBox pending={state?.pendingConfirmation} busy={busy} onConfirm={confirm} />
 
             <div className="space-y-2">
@@ -319,7 +240,7 @@ export function VoiceBankAssistant() {
 
             <div className="grid grid-cols-2 gap-2">
               {EXAMPLE_COMMANDS.map((command) => (
-                <Button key={command} variant="outline" size="sm" className="h-auto justify-start text-wrap py-2 text-left" onClick={() => sendCommand(command)}>
+                <Button key={command} variant="outline" size="sm" className="h-auto justify-start text-wrap py-2 text-left" onClick={() => setInput(command)}>
                   <SparklesIcon className="size-3.5" />
                   {command}
                 </Button>
